@@ -72,7 +72,23 @@ window.__libsReady=(function(){
   setStatus('Loading PDF engine…');
   try { await window.__libsReady.pdf; } catch (e) { setStatus('PDF.js library could not load. Make sure the assets/vendor folder is uploaded next to text.html (assets/vendor/pdf.min.js), or check your internet connection, then hard-refresh (Ctrl+F5).'); throw e; }
   const pdfjs = window.pdfjsLib;
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL('assets/vendor/pdf.worker.min.js', document.baseURI).toString();
+  // Worker: use the local file if it is really there, otherwise fall back to a CDN copy (loaded via a blob so cross-origin rules don't block it).
+  async function setupWorker(){
+    const local=new URL('assets/vendor/pdf.worker.min.js', document.baseURI).toString();
+    const cands=[local,'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js','https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'];
+    for(const u of cands){
+      try{
+        const r=await fetch(u,{cache:'no-cache'});
+        if(!r.ok)continue;
+        const t=await r.text();
+        if(t.length<10000||/^\s*</.test(t))continue; // 404 page / HTML, not JS
+        pdfjs.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([t],{type:'text/javascript'}));
+        return;
+      }catch(_){}
+    }
+    pdfjs.GlobalWorkerOptions.workerSrc=local;
+  }
+  await setupWorker();
   setStatus('Choose a scanned PDF to begin. Processing happens in your browser.');
 
   function setStatus(s){status.textContent=s}
